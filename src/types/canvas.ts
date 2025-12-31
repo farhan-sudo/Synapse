@@ -1,28 +1,21 @@
 // Node and Canvas Type Definitions
 
-export type NodeType = 
-  | 'note' 
-  | 'board' 
-  | 'media' 
-  | 'todo' 
-  | 'map' 
-  | 'sketch'
-  | 'heading'
-  | 'table';
+export type NodeType = 'note' | 'board' | 'media' | 'link' | 'table' | 'section' | 'task' | 'document' | 'sketch';
 
 export interface NodeData {
-  // Note
-  content?: string;
-  
-  // Media
+  content?: string; // For notes
+  name?: string;    // For boards
+  url?: string;     // For media/link
   mediaType?: 'image' | 'video' | 'audio';
-  url?: string;
+  metadata?: any;   // For link previews
+  rows?: number;    // For tables
+  cols?: number;    // For tables
+  tableData?: Record<string, string>; // For tables (cellId -> content)
   
   // Todo
   items?: { id: string; text: string; completed: boolean }[];
   
   // Board
-  name?: string;
   color?: string;
   
   // Generic

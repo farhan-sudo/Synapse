@@ -44,14 +44,20 @@ export const useViewportStore = create<ViewportState>((set, get) => ({
 
   setPosition: (x, y) => set({ x, y }),
 
-  setScale: (scale, centerX, centerY) => {
-    const clampedScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale));
+  setScale: (newScale, centerX, centerY) => {
+    const { x, y, scale: currentScale } = get();
+    const clampedScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale));
+    
+    // If scale didn't actually change (hit min/max), don't update position
+    if (clampedScale === currentScale) {
+      return;
+    }
     
     if (centerX !== undefined && centerY !== undefined) {
-      const { x, y, scale: currentScale } = get();
       const scaleRatio = clampedScale / currentScale;
       
-      // Adjust position to zoom towards center point
+      // Zoom towards cursor: the point under the cursor should stay fixed
+      // Formula: newOffset = cursorPos - (cursorPos - oldOffset) * scaleRatio
       const newX = centerX - (centerX - x) * scaleRatio;
       const newY = centerY - (centerY - y) * scaleRatio;
       
@@ -70,8 +76,11 @@ export const useViewportStore = create<ViewportState>((set, get) => ({
 
   zoom: (delta, centerX, centerY) => {
     const { scale } = get();
-    const zoomFactor = delta > 0 ? 0.9 : 1.1;
+    // Use fixed step zoom (simpler, easier to debug)
+    // Scroll down = zoom out, scroll up = zoom in
+    const zoomFactor = delta > 0 ? 0.85 : 1.15; // 15% per step
     const newScale = scale * zoomFactor;
+    
     get().setScale(newScale, centerX, centerY);
   },
 

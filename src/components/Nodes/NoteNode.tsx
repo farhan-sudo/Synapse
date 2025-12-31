@@ -4,6 +4,7 @@ import React from 'react';
 import styled from '@emotion/styled';
 import { BaseNode } from './BaseNode';
 import { CanvasNode } from '@/types/canvas';
+import { useCanvasStore } from '@/stores/canvasStore';
 
 interface NoteNodeProps {
   node: CanvasNode;
@@ -17,6 +18,8 @@ const NoteContent = styled.div`
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.9);
   white-space: pre-wrap;
+  white-space: pre-wrap;
+  outline: none;
   overflow: auto;
   
   &::-webkit-scrollbar {
@@ -31,14 +34,56 @@ const NoteContent = styled.div`
     background: rgba(255, 255, 255, 0.2);
     border-radius: 2px;
   }
+
+  &:empty:before {
+    content: 'Type something...';
+    color: rgba(255, 255, 255, 0.3);
+  }
 `;
 
 export function NoteNode({ node }: NoteNodeProps) {
-  const content = (node.data.content as string) || '';
+  const { updateNode } = useCanvasStore();
+  const [isEditing, setIsEditing] = React.useState(false);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  
+  const handleDoubleClick = () => {
+    setIsEditing(true);
+    // Small timeout to ensure efficient focus after render
+    setTimeout(() => {
+      contentRef.current?.focus();
+    }, 0);
+  };
+
+  const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    setIsEditing(false);
+    const newContent = e.target.innerText;
+    if (newContent !== node.data.content) {
+      updateNode(node.id, {
+        data: { ...node.data, content: newContent }
+      });
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    e.stopPropagation(); // Prevent canvas hotkeys while typing
+  };
 
   return (
-    <BaseNode node={node}>
-      <NoteContent>{content}</NoteContent>
+    <BaseNode node={node} onDoubleClick={handleDoubleClick}>
+      <NoteContent
+        ref={contentRef}
+        contentEditable={isEditing}
+        suppressContentEditableWarning
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
+        className={isEditing ? "nodrag" : ""} // Only prevent dragging when editing
+        style={{ 
+          cursor: isEditing ? 'text' : 'inherit',
+          userSelect: isEditing ? 'text' : 'none'
+        }}
+      >
+        {node.data.content as string}
+      </NoteContent>
     </BaseNode>
   );
 }

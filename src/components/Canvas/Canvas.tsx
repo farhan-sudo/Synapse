@@ -7,9 +7,10 @@ import { useCanvasStore } from '@/stores/canvasStore';
 import { useViewportStore } from '@/stores/viewportStore';
 import { useBoardTransition } from '@/hooks/useBoardTransition';
 import { useCanvasCoords } from '@/hooks/useCanvasCoords';
-import { BoardNode, NoteNode } from '@/components/Nodes';
+import { BoardNode, NoteNode, MediaNode, LinkNode, TableNode, SectionNode, TaskNode, DocumentNode, SketchNode } from '@/components/Nodes';
 import { Breadcrumbs } from '@/components/Navigation/Breadcrumbs';
 import { ConnectionLayer } from '@/components/Connections/ConnectionLayer';
+import { Toolbar } from '@/components/UI/Toolbar';
 import { CanvasNode } from '@/types/canvas';
 
 const CanvasContainer = styled.div`
@@ -35,7 +36,7 @@ const CanvasViewport = styled.div`
   width: 100%;
   height: 100%;
   transform-origin: 0 0;
-  will-change: transform;
+  /* Removed will-change and other hints to force re-rasterization on zoom */
 `;
 
 const GridPattern = styled.div`
@@ -71,6 +72,14 @@ const CanvasHint = styled.div`
   }
 `;
 
+const SelectionRect = styled.div`
+  position: absolute;
+  border: 1px solid rgba(99, 102, 241, 0.8);
+  background: rgba(99, 102, 241, 0.1);
+  pointer-events: none;
+  z-index: 9999;
+`;
+
 // Render node based on type
 function renderNode(
   node: CanvasNode,
@@ -81,6 +90,20 @@ function renderNode(
       return <BoardNode key={node.id} node={node} onEnterBoard={onEnterBoard} />;
     case 'note':
       return <NoteNode key={node.id} node={node} />;
+    case 'media':
+      return <MediaNode key={node.id} node={node} />;
+    case 'link':
+      return <LinkNode key={node.id} node={node} />;
+    case 'table':
+      return <TableNode key={node.id} node={node} />;
+    case 'section':
+      return <SectionNode key={node.id} node={node} />;
+    case 'task':
+      return <TaskNode key={node.id} node={node} />;
+    case 'document':
+      return <DocumentNode key={node.id} node={node} />;
+    case 'sketch':
+      return <SketchNode key={node.id} node={node} />;
     default:
       return <NoteNode key={node.id} node={node} />;
   }
@@ -105,7 +128,8 @@ export function Canvas() {
     boardPath,
     updateConnecting,
     endConnecting,
-    connectionDraft
+    connectionDraft,
+    selectNode
   } = useCanvasStore();
   
   const { screenToCanvas } = useCanvasCoords();
@@ -115,10 +139,15 @@ export function Canvas() {
     navigateToBreadcrumbWithAnimation 
   } = useBoardTransition(viewportRef);
 
+  // Selection state
+  const [selectionBox, setSelectionBox] = React.useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const selectionStartRef = useRef<{ x: number; y: number } | null>(null);
+
   // Get nodes for current board
   const currentNodes = getNodesInCurrentBoard();
 
   // Update viewport transform
+  // Apply initial viewport transform
   useEffect(() => {
     if (!viewportRef.current || isTransitioning) return;
     
@@ -126,15 +155,35 @@ export function Canvas() {
       x,
       y,
       scale,
+      transformOrigin: '0 0',
     });
-  }, [x, y, scale, isTransitioning]);
+  }, [isTransitioning]); // Only run on mount and transition changes, not on x/y/scale
 
   // Handle keyboard events for space panning
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Panning with Space
       if (e.code === 'Space' && !e.repeat) {
+        if ((document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA' || document.activeElement?.getAttribute('contenteditable') === 'true')) {
+           return;
+        }
         e.preventDefault();
         setSpacePressed(true);
+      }
+
+      // Deletion with Delete/Backspace
+      if (e.code === 'Delete' || e.code === 'Backspace') {
+        // Ignore if typing in an input or contentEditable
+        if (document.activeElement?.tagName === 'INPUT' || 
+            document.activeElement?.tagName === 'TEXTAREA' ||
+            document.activeElement?.getAttribute('contenteditable') === 'true') {
+          return;
+        }
+
+        if (useCanvasStore.getState().selectedNodeIds.length > 0) {
+          e.preventDefault();
+          useCanvasStore.getState().deleteSelectedNodes();
+        }
       }
     };
 
@@ -155,48 +204,218 @@ export function Canvas() {
     };
   }, [setSpacePressed, stopPanning]);
 
-  // Handle mouse events for panning AND connecting
+  // Handle mouse events for panning, connecting, AND selecting
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     // Middle mouse or Space+Left for panning
     if (e.button === 1 || (isSpacePressed && e.button === 0)) {
       isPanningRef.current = true;
       lastPanPos.current = { x: e.clientX, y: e.clientY };
       startPanning();
+      return;
     }
-  }, [isSpacePressed, startPanning]);
+
+    // Left click on background -> Start Selection/Section Creation
+    if (e.button === 0 && !isSpacePressed) {
+      const target = e.target as HTMLElement;
+      const isOnNode = target.closest('[data-node-id]') || 
+                       target.classList.contains('nodrag') ||
+                       target.closest('.connection-handle');
+      
+      if (!isOnNode) {
+        if (useCanvasStore.getState().activeTool !== 'section') {
+            selectNode(null);
+        }
+        selectionStartRef.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
+    }
+  }, [isSpacePressed, startPanning, selectNode]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    // Panning
-    if (isPanningRef.current) {
+    // 1. Panning
+    if (isPanningRef.current && viewportRef.current) {
       const deltaX = e.clientX - lastPanPos.current.x;
       const deltaY = e.clientY - lastPanPos.current.y;
+      
+      const state = useViewportStore.getState();
+      const newX = state.x + deltaX;
+      const newY = state.y + deltaY;
+      
+      // Apply transform directly for zero-latency
+      gsap.set(viewportRef.current, {
+        x: newX,
+        y: newY,
+        scale: state.scale,
+        transformOrigin: '0 0',
+      });
+      
+      state.setPosition(newX, newY); // Update store
       lastPanPos.current = { x: e.clientX, y: e.clientY };
-      pan(deltaX, deltaY);
+      return;
     }
 
-    // Connecting
+    // 2. Drag Selection OR Section Creation
+    if (selectionStartRef.current && containerRef.current) {
+      const startX = selectionStartRef.current.x;
+      const startY = selectionStartRef.current.y;
+      const currentX = e.clientX;
+      const currentY = e.clientY;
+
+      // Calculate screen rect
+      const left = Math.min(startX, currentX);
+      const top = Math.min(startY, currentY);
+      const width = Math.abs(currentX - startX);
+      const height = Math.abs(currentY - startY);
+
+      setSelectionBox({ x: left, y: top, w: width, h: height });
+
+      // If creating section, we don't select nodes dynamically
+      if (useCanvasStore.getState().activeTool === 'section') {
+         return; 
+      }
+
+      // Calculate collisions with nodes (Selection Mode)
+      const state = useViewportStore.getState();
+      const rect = containerRef.current.getBoundingClientRect();
+      
+      const viewportX = state.x;
+      const viewportY = state.y;
+      const scale = state.scale;
+      const containerLeft = rect.left;
+      const containerTop = rect.top;
+
+      const nodes = useCanvasStore.getState().getNodesInCurrentBoard();
+      const selectedIds: string[] = [];
+
+      nodes.forEach(node => {
+        // Node rect in screen space
+        const nodeScreenLeft = containerLeft + viewportX + (node.x * scale);
+        const nodeScreenTop = containerTop + viewportY + (node.y * scale);
+        const nodeScreenWidth = node.width * scale;
+        const nodeScreenHeight = node.height * scale;
+        const nodeScreenRight = nodeScreenLeft + nodeScreenWidth;
+        const nodeScreenBottom = nodeScreenTop + nodeScreenHeight;
+
+        const selRight = left + width;
+        const selBottom = top + height;
+
+        // Intersection check
+        if (nodeScreenLeft < selRight && 
+            nodeScreenRight > left && 
+            nodeScreenTop < selBottom && 
+            nodeScreenBottom > top) {
+          selectedIds.push(node.id);
+        }
+      });
+      
+      if (selectedIds.length > 0 || useCanvasStore.getState().selectedNodeIds.length > 0) {
+         useCanvasStore.getState().selectNodes(selectedIds);
+      }
+    }
+
+    // 3. Connection Drafting
     if (connectionDraft) {
-      const { x: canvasX, y: canvasY } = screenToCanvas(e.clientX, e.clientY);
-      updateConnecting(canvasX, canvasY);
+      const { x, y } = screenToCanvas(e.clientX, e.clientY);
+      updateConnecting(x, y);
     }
-  }, [pan, connectionDraft, screenToCanvas, updateConnecting]);
+  }, [connectionDraft, screenToCanvas, updateConnecting]);
 
-  const handleMouseUp = useCallback(() => {
-    isPanningRef.current = false;
-    stopPanning();
+  const handleMouseUp = useCallback((e: React.MouseEvent) => {
+    if (isPanningRef.current) {
+      isPanningRef.current = false;
+      stopPanning();
+    }
     
-    // End connection draft if dropped on canvas (cancel)
-    // If dropped on a node, the node's handleMouseUp will fire first/propagation handled
-    if (connectionDraft) {
-      endConnecting(); // No targetId = cancel
-    }
-  }, [stopPanning, connectionDraft, endConnecting]);
+    if (selectionStartRef.current) {
+      // If we were creating a section
+      if (useCanvasStore.getState().activeTool === 'section' && selectionBox) {
+          if (selectionBox.w > 20 && selectionBox.h > 20) {
+              const { x, y } = screenToCanvas(selectionBox.x, selectionBox.y);
+              const scale = useViewportStore.getState().scale;
+              
+              const canvasW = selectionBox.w / scale;
+              const canvasH = selectionBox.h / scale;
 
-  // Handle wheel zoom
-  const handleWheel = useCallback((e: React.WheelEvent) => {
-    e.preventDefault();
-    zoom(e.deltaY, e.clientX, e.clientY);
-  }, [zoom]);
+              useCanvasStore.getState().addNode(
+                  'section',
+                  x,
+                  y,
+                  { name: 'Section ' + (Math.floor(Math.random() * 100)) },
+                  canvasW,
+                  canvasH
+              );
+              
+              useCanvasStore.getState().setActiveTool('select');
+          }
+      }
+
+      selectionStartRef.current = null;
+      setSelectionBox(null);
+    }
+
+    if (connectionDraft) {
+      endConnecting(); 
+    }
+  }, [stopPanning, connectionDraft, endConnecting, selectionBox, screenToCanvas]);
+
+  // Handle wheel zoom with native listener for non-passive optimization
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (!viewportRef.current) return;
+
+      const state = useViewportStore.getState();
+      const currentScale = state.scale;
+      const currentX = state.x;
+      const currentY = state.y;
+
+      // Normalize delta (handle different input devices)
+      // Standard mouse wheel is ~100. Trackpads can be small floats.
+      const delta = e.deltaY;
+      
+      // Use exponential zoom for natural feel on both devices
+      // For trackpad (small delta): exp(-2 * 0.001) ~= 0.998 (smooth)
+      // For mouse (100 delta): exp(-100 * 0.001) ~= 0.90 (step)
+      const sensitivity = 0.002; 
+      let newScale = currentScale * Math.exp(-delta * sensitivity);
+
+      // Clamp scale
+      const MIN_SCALE = 0.1;
+      const MAX_SCALE = 10; // Increased max zoom for detail work
+      newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale));
+
+      if (newScale === currentScale) return;
+
+      // Calculate new position (zoom towards cursor)
+      const scaleRatio = newScale / currentScale;
+      // Use clientX/Y directly as they match the screen coordinates used in the store
+      const newX = e.clientX - (e.clientX - currentX) * scaleRatio;
+      const newY = e.clientY - (e.clientY - currentY) * scaleRatio;
+
+      // Apply transform IMMEDIATELY
+      gsap.set(viewportRef.current, {
+        x: newX,
+        y: newY,
+        scale: newScale,
+        transformOrigin: '0 0',
+        overwrite: 'auto' // Ensure we overwrite any ongoing animations
+      });
+
+      // Sync store (silent update if possible, or just set)
+      state.setPosition(newX, newY);
+      useViewportStore.setState({ scale: newScale });
+    };
+
+    // Add non-passive listener to block browser pinch-zoom/scroll
+    container.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      container.removeEventListener('wheel', onWheel);
+    };
+  }, []);
 
   // Handle board navigation
   const handleEnterBoard = useCallback((boardId: string, boardName: string, element: HTMLElement) => {
@@ -220,17 +439,116 @@ export function Canvas() {
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseUp}
-      onWheel={handleWheel}
+      // onWheel removed in favor of native listener
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        
+        // Handle Toolbar Drop (New Node)
+        const nodeType = e.dataTransfer.getData('application/nebula-node');
+        if (nodeType) {
+          const { x, y } = screenToCanvas(e.clientX, e.clientY);
+          
+          let data = {};
+          if (nodeType === 'note') {
+            data = { content: 'New note' };
+          } else if (nodeType === 'board') {
+            data = { name: 'New Board' };
+          } else if (nodeType === 'media') {
+             // Placeholder for media if dropped from toolbar without file
+             data = { url: '', mediaType: 'image' };
+          } else if (nodeType === 'link') {
+             data = { url: '', metadata: null };
+          } else if (nodeType === 'table') {
+             data = { rows: 6, cols: 4, tableData: {} };
+          } else if (nodeType === 'task') {
+             data = { items: [{ id: `task_${Date.now()}`, text: 'New task', completed: false }] };
+          } else if (nodeType === 'document') {
+             data = { title: 'New Document', content: '' };
+          } else if (nodeType === 'sketch') {
+             data = { sketch: '' };
+          }
+
+          const defaultWidth = nodeType === 'table' ? (34 + (4 * 100)) : nodeType === 'task' ? 280 : nodeType === 'document' ? 160 : nodeType === 'sketch' ? 240 : undefined;
+          const defaultHeight = nodeType === 'table' ? (30 + (6 * 34)) : nodeType === 'task' ? 100 : nodeType === 'document' ? 180 : nodeType === 'sketch' ? 180 : undefined;
+
+          useCanvasStore.getState().addNode(
+            nodeType as any,
+            x - (defaultWidth ? defaultWidth/2 : 100), // Center approx
+            y - (defaultHeight ? defaultHeight/2 : 50),
+            data,
+            defaultWidth,
+            defaultHeight
+          );
+          return;
+        }
+
+        // Handle file drops (Images from OS)
+        if (e.dataTransfer.files?.length > 0) {
+          const file = e.dataTransfer.files[0];
+          if (file.type.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              const src = event.target?.result as string;
+              if (src) {
+                // Load image to get natural dimensions
+                const img = new Image();
+                img.onload = () => {
+                   const { x: canvasX, y: canvasY } = screenToCanvas(e.clientX, e.clientY);
+                   
+                   // Use natural dimensions without clamping
+                   const width = img.naturalWidth;
+                   const height = img.naturalHeight;
+
+                   // Center the node
+                   const x = canvasX - (width / 2);
+                   const y = canvasY - (height / 2);
+
+                   useCanvasStore.getState().addNode(
+                     'media', 
+                     x, 
+                     y, 
+                     { url: src, mediaType: 'image' },
+                     width,
+                     height
+                   );
+                };
+                img.src = src;
+              }
+            };
+            reader.readAsDataURL(file);
+          }
+          return;
+        }
+      }}
     >
       <CanvasViewport ref={viewportRef}>
         <GridPattern />
         <ConnectionLayer />
-        {currentNodes.map((node) => renderNode(node, handleEnterBoard))}
+        {/* Render sections first (background) */}
+        {currentNodes.filter(n => n.type === 'section').map((node) => renderNode(node, handleEnterBoard))}
+        {/* Render other nodes on top */}
+        {currentNodes.filter(n => n.type !== 'section').map((node) => renderNode(node, handleEnterBoard))}
       </CanvasViewport>
 
       <Breadcrumbs onNavigate={handleBreadcrumbNavigate} />
-      
+      <Toolbar />
+      {selectionBox && (
+        <SelectionRect
+            style={{
+                left: selectionBox.x,
+                top: selectionBox.y,
+                width: selectionBox.w,
+                height: selectionBox.h,
+            }}
+        />
+      )}
       <CanvasHint>
+        <span>{Math.round(scale * 100)}%</span>
+        <span style={{ opacity: 0.3, margin: '0 8px' }}>|</span>
         <kbd>Space</kbd> + Drag to pan • Scroll to zoom
       </CanvasHint>
     </CanvasContainer>

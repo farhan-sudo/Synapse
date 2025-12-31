@@ -16,7 +16,7 @@ interface CanvasState {
   boardPath: BoardPath[]; // Breadcrumb trail
   
   // Selection
-  selectedNodeId: string | null;
+  selectedNodeIds: string[];
   maxZIndex: number;
   
   // Connection drafting
@@ -26,12 +26,19 @@ interface CanvasState {
     currentY: number;
   } | null;
 
+  // Tools
+  activeTool: 'select' | 'section' | 'hand';
+  setActiveTool: (tool: 'select' | 'section' | 'hand') => void;
+
   // Actions
-  addNode: (type: NodeType, x: number, y: number, data?: NodeData) => string;
+  addNode: (type: NodeType, x: number, y: number, data?: NodeData, width?: number, height?: number) => string;
   updateNode: (id: string, updates: Partial<CanvasNode>) => void;
+  resizeNode: (id: string, width: number, height: number) => void;
   deleteNode: (id: string) => void;
+  deleteSelectedNodes: () => void;
   moveNode: (id: string, x: number, y: number) => void;
-  selectNode: (id: string | null) => void;
+  selectNode: (id: string | null, multi?: boolean) => void; // multi=true adds/toggles
+  selectNodes: (ids: string[]) => void; // Set exact list
   bringToFront: (id: string) => void;
   
   // Board navigation
@@ -114,6 +121,21 @@ const createDemoNodes = (): Record<string, CanvasNode> => {
       zIndex: 2,
       connections: [],
     },
+    'demo-image-1': {
+      id: 'demo-image-1',
+      type: 'media',
+      x: 500,
+      y: 450,
+      width: 300,
+      height: 200,
+      parentBoardId: null,
+      data: { 
+        url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1000&auto=format&fit=crop', 
+        mediaType: 'image' 
+      },
+      zIndex: 1,
+      connections: [],
+    },
   };
   return demoNodes;
 };
@@ -124,23 +146,30 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   currentBoardId: null,
   boardPath: [],
   connectionDraft: null,
-  selectedNodeId: null,
+  selectedNodeIds: [],
   maxZIndex: 10,
+  activeTool: 'select',
 
-  addNode: (type, x, y, data = {}) => {
+  setActiveTool: (tool) => set({ activeTool: tool }),
+
+  addNode: (type, x, y, data = {}, width, height) => {
     const id = generateId();
     const { currentBoardId, maxZIndex } = get();
     
+    // Default sizes if not provided
+    const defaultWidth = type === 'board' ? 220 : 280;
+    const defaultHeight = type === 'board' ? 180 : 160;
+
     const newNode: CanvasNode = {
       id,
       type,
       x,
       y,
-      width: type === 'board' ? 220 : 280,
-      height: type === 'board' ? 180 : 160,
+      width: width || defaultWidth,
+      height: height || defaultHeight,
       parentBoardId: currentBoardId,
       data: type === 'board' ? { name: 'New Board', color: '#6366f1', ...data } : data,
-      zIndex: maxZIndex + 1,
+      zIndex: type === 'section' ? 1 : maxZIndex + 1,
       connections: [],
     };
 
@@ -161,12 +190,35 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }));
   },
 
+  resizeNode: (id, width, height) => {
+    set((state) => ({
+      nodes: {
+        ...state.nodes,
+        [id]: { ...state.nodes[id], width, height },
+      },
+    }));
+  },
+
   deleteNode: (id) => {
     set((state) => {
       const newNodes = { ...state.nodes };
       delete newNodes[id];
-      return { nodes: newNodes };
+      
+      const newConnections = state.connections.filter(
+        c => c.sourceId !== id && c.targetId !== id
+      );
+
+      return { 
+        nodes: newNodes,
+        connections: newConnections,
+        selectedNodeIds: state.selectedNodeIds.filter(nid => nid !== id)
+      };
     });
+  },
+
+  deleteSelectedNodes: () => {
+    const { selectedNodeIds, deleteNode } = get();
+    selectedNodeIds.forEach(id => deleteNode(id));
   },
 
   moveNode: (id, x, y) => {
@@ -178,15 +230,44 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }));
   },
 
-  selectNode: (id) => {
-    set({ selectedNodeId: id });
-    if (id) {
+  selectNode: (id, multi = false) => {
+    if (id === null) {
+      set({ selectedNodeIds: [] });
+      return;
+    }
+
+    if (multi) {
+      set((state) => {
+        const isSelected = state.selectedNodeIds.includes(id);
+        if (isSelected) {
+          // Deselect if already selected (toggle)
+          return { selectedNodeIds: state.selectedNodeIds.filter(nid => nid !== id) };
+        } else {
+          get().bringToFront(id); // Bring new selection to front
+          return { selectedNodeIds: [...state.selectedNodeIds, id] };
+        }
+      });
+    } else {
+      // Single select (replace)
+      // Optimization: Don't trigger update if already selected and it's the only one
+      // But we might want to bring it to front again?
+      set({ selectedNodeIds: [id] });
       get().bringToFront(id);
     }
   },
 
+  selectNodes: (ids) => {
+    set({ selectedNodeIds: ids });
+    // Maybe bring all to front? No, might mess up relative z-index
+  },
+
   bringToFront: (id) => {
-    const { maxZIndex } = get();
+    const { maxZIndex, nodes } = get();
+    const node = nodes[id];
+    
+    // Don't bring sections to front - they should always stay behind content
+    if (!node || node.type === 'section') return;
+    
     set((state) => ({
       nodes: {
         ...state.nodes,
@@ -200,7 +281,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set((state) => ({
       currentBoardId: boardId,
       boardPath: [...state.boardPath, { id: boardId, name: boardName }],
-      selectedNodeId: null,
+      selectedNodeIds: [],
     }));
   },
 
@@ -214,7 +295,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set({
       currentBoardId: newBoardId,
       boardPath: newPath,
-      selectedNodeId: null,
+      selectedNodeIds: [],
     });
   },
 
@@ -222,13 +303,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const { boardPath } = get();
     if (index < 0) {
       // Navigate to root
-      set({ currentBoardId: null, boardPath: [], selectedNodeId: null });
+      set({ currentBoardId: null, boardPath: [], selectedNodeIds: [] });
     } else if (index < boardPath.length) {
       const newPath = boardPath.slice(0, index + 1);
       set({
         currentBoardId: newPath[newPath.length - 1].id,
         boardPath: newPath,
-        selectedNodeId: null,
+        selectedNodeIds: [],
       });
     }
   },
