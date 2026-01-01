@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import styled from '@emotion/styled';
-import { X, Bold, Italic, Strikethrough, Underline, List, ListOrdered, AlignLeft, Type } from 'lucide-react';
+import { X, Bold, Italic, Strikethrough, Underline, List, ListOrdered, AlignLeft, Type, AlignCenter, AlignRight, Heading1, Heading2 } from 'lucide-react';
 
 const Overlay = styled.div`
   position: fixed;
@@ -11,7 +11,7 @@ const Overlay = styled.div`
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.85);
+  background: rgba(253, 251, 247, 0.85);
   z-index: 10000;
   display: flex;
   align-items: center;
@@ -23,13 +23,13 @@ const EditorContainer = styled.div`
   width: 90vw;
   height: 85vh;
   max-width: 900px;
-  background: #1e1e26;
-  border-radius: 12px;
+  background: #ffffff;
+  border-radius: 0;
   box-shadow: 0 24px 72px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 3px solid rgba(0, 0, 0, 0.1);
 `;
 
 const Header = styled.div`
@@ -37,30 +37,30 @@ const Header = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 `;
 
 const TitleInput = styled.input`
   flex: 1;
   font-size: 18px;
   font-weight: 600;
-  color: rgba(240, 240, 250, 0.95);
+  color: #333333;
   background: transparent;
   border: none;
   outline: none;
   
   &::placeholder {
-    color: rgba(140, 140, 160, 0.5);
+    color: #333333;
   }
 `;
 
 const CloseButton = styled.button`
   width: 32px;
   height: 32px;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
   border: none;
-  color: rgba(180, 180, 200, 0.7);
+  color: #333333;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -68,8 +68,8 @@ const CloseButton = styled.button`
   transition: all 0.15s ease;
   
   &:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: rgba(240, 240, 250, 0.95);
+    background: rgba(0, 0, 0, 0.05);
+    color: #333333;
   }
   
   svg {
@@ -86,7 +86,7 @@ const ToolbarAndContent = styled.div`
 
 const Toolbar = styled.div`
   width: 48px;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
   padding: 12px 8px;
   display: flex;
   flex-direction: column;
@@ -96,10 +96,10 @@ const Toolbar = styled.div`
 const ToolButton = styled.button<{ $active?: boolean }>`
   width: 32px;
   height: 32px;
-  border-radius: 6px;
+  border-radius: 0;
   background: ${props => props.$active ? 'rgba(99, 102, 241, 0.2)' : 'transparent'};
   border: none;
-  color: ${props => props.$active ? '#818cf8' : 'rgba(160, 160, 180, 0.7)'};
+  color: ${props => props.$active ? '#6366f1' : '#71717a'};
   display: flex;
   align-items: center;
   justify-content: center;
@@ -107,8 +107,8 @@ const ToolButton = styled.button<{ $active?: boolean }>`
   transition: all 0.15s ease;
   
   &:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: rgba(220, 220, 240, 0.95);
+    background: rgba(0, 0, 0, 0.05);
+    color: #333333;
   }
   
   &:disabled {
@@ -124,7 +124,7 @@ const ToolButton = styled.button<{ $active?: boolean }>`
 
 const Divider = styled.div`
   height: 1px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.08);
   margin: 8px 0;
 `;
 
@@ -135,20 +135,27 @@ const ContentArea = styled.div`
   overflow: hidden;
 `;
 
-const TextArea = styled.textarea`
+const EditableContent = styled.div`
   flex: 1;
-  padding: 20px;
-  font-size: 14px;
+  padding: 40px;
+  font-size: 16px;
   line-height: 1.7;
-  color: rgba(220, 220, 230, 0.95);
+  color: #333333;
   background: transparent;
-  border: none;
   outline: none;
-  resize: none;
-  font-family: inherit;
+  font-family: 'Georgia', 'Times New Roman', serif; /* More document-like font */
+  overflow-y: auto;
   
-  &::placeholder {
-    color: rgba(140, 140, 160, 0.4);
+  h1 { font-size: 2em; margin-bottom: 0.5em; font-weight: 700; }
+  h2 { font-size: 1.5em; margin-bottom: 0.5em; font-weight: 600; }
+  p { margin-bottom: 1em; }
+  ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 1em; }
+  ol { list-style-type: decimal; padding-left: 1.5em; margin-bottom: 1em; }
+  
+  &[data-placeholder]:empty:before {
+    content: attr(data-placeholder);
+    color: #999;
+    font-style: italic;
   }
 `;
 
@@ -157,18 +164,18 @@ const Footer = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 12px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
 `;
 
 const WordCountDisplay = styled.div`
   font-size: 12px;
-  color: rgba(140, 140, 160, 0.6);
+  color: #333333;
 `;
 
 const SaveButton = styled.button`
   padding: 8px 20px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  border-radius: 0;
+  background: #6366f1;
   border: none;
   color: white;
   font-size: 13px;
@@ -182,6 +189,103 @@ const SaveButton = styled.button`
   }
 `;
 
+// Custom Font Dropdown Components
+const DropdownContainer = styled.div`
+  position: relative;
+  margin-right: 16px;
+  width: 140px;
+`;
+
+const DropdownTrigger = styled.div`
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: transparent;
+  color: #333333;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  
+  &:hover {
+    background: rgba(0, 0, 0, 0.05);
+  }
+  
+  &::after {
+    content: '';
+    width: 0; 
+    height: 0; 
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 4px solid #333;
+  }
+`;
+
+const DropdownMenu = styled.div`
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  max-height: 160px; /* Approx 5 items (32px each) */
+  overflow-y: auto;
+  background: white;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  z-index: 10;
+  
+  /* Scrollbar styling */
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: #f1f1f1;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: #ccc;
+  }
+`;
+
+const DropdownItem = styled.div<{ $isSelected?: boolean }>`
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #333;
+  cursor: pointer;
+  background: ${props => props.$isSelected ? 'rgba(99, 102, 241, 0.1)' : 'transparent'};
+  color: ${props => props.$isSelected ? '#6366f1' : '#333'};
+  
+  &:hover {
+    background: rgba(0, 0, 0, 0.05);
+  }
+`;
+
+// Top ~40 Popular Google Fonts to cover "All" common needs without killing performance
+const AVAILABLE_FONTS = [
+  // Sans Serif
+  "Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", 
+  "Roboto Condensed", "Oswald", "Raleway", "Nunito", "Ubuntu", 
+  "Rubik", "Work Sans", "Quicksand", "Fira Sans", "Barlow",
+  
+  // Serif
+  "Merriweather", "Playfair Display", "Lora", "PT Serif", "Libre Baskerville", 
+  "Bitter", "Crimson Text", "Cormorant Garamond", "EB Garamond",
+  
+  // Monospace
+  "Roboto Mono", "Inconsolata", "Source Code Pro", "Space Mono", "Courier Prime",
+  
+  // Handwriting / Display
+  "Dancing Script", "Pacifico", "Shadows Into Light", "Caveat", "Satisfy", 
+  "Permanent Marker", "Amatic SC", "Comfortaa", "Comic Neue", "Lobster"
+].sort();
+
+const generateGoogleFontsUrl = () => {
+  const families = AVAILABLE_FONTS.map(font => 
+    `${font.replace(/ /g, '+')}:ital,wght@0,400;0,700;1,400;1,700`
+  ).join('&family=');
+  return `https://fonts.googleapis.com/css2?family=${families}&display=swap`;
+};
+
 interface DocumentEditorProps {
   title: string;
   content: string;
@@ -191,28 +295,68 @@ interface DocumentEditorProps {
 
 export function DocumentEditor({ title, content, onSave, onClose }: DocumentEditorProps) {
   const [editTitle, setEditTitle] = useState(title);
-  const [editContent, setEditContent] = useState(content);
-  const textAreaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [wordCount, setWordCount] = useState(0);
   
-  const wordCount = useMemo(() => {
-    const text = editContent.trim();
-    if (!text) return 0;
-    return text.split(/\s+/).filter(Boolean).length;
-  }, [editContent]);
+  // Font Dropdown State
+  const [isFontDropdownOpen, setIsFontDropdownOpen] = useState(false);
+  const [selectedFont, setSelectedFont] = useState('Georgia');
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Initialize content and fonts
+  useEffect(() => {
+    if (editorRef.current) {
+      editorRef.current.innerHTML = content;
+      updateWordCount();
+    }
+    
+    // Inject Google Fonts Dynamically
+    const fontUrl = generateGoogleFontsUrl();
+    if (!document.querySelector(`link[href^="https://fonts.googleapis.com"]`)) {
+      const link = document.createElement('link');
+      link.href = fontUrl;
+      link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    
+    // Close dropdown when clicking outside
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsFontDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+
+  }, []);
+
+  const updateWordCount = useCallback(() => {
+    if (editorRef.current) {
+      const text = editorRef.current.innerText.trim();
+      setWordCount(text ? text.split(/\s+/).filter(Boolean).length : 0);
+    }
+  }, []);
 
   const handleSave = useCallback(() => {
-    onSave(editTitle.trim() || 'New Document', editContent);
+    if (editorRef.current) {
+      onSave(editTitle.trim() || 'New Document', editorRef.current.innerHTML);
+    }
     onClose();
-  }, [editTitle, editContent, onSave, onClose]);
+  }, [editTitle, onSave, onClose]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
-      onClose();
+      if (isFontDropdownOpen) {
+        setIsFontDropdownOpen(false);
+        e.stopPropagation();
+        return;
+      }
+      handleSave();
     } else if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       handleSave();
     }
-  }, [onClose, handleSave]);
+  }, [handleSave, isFontDropdownOpen]);
 
   const handleOverlayClick = useCallback((e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
@@ -220,59 +364,15 @@ export function DocumentEditor({ title, content, onSave, onClose }: DocumentEdit
     }
   }, [handleSave]);
 
-  const applyFormat = useCallback((format: string) => {
-    const textarea = textAreaRef.current;
-    if (!textarea) return;
-    
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const selectedText = editContent.substring(start, end);
-    
-    let wrapper = '';
-    switch (format) {
-      case 'bold': wrapper = '**'; break;
-      case 'italic': wrapper = '*'; break;
-      case 'strikethrough': wrapper = '~~'; break;
-      case 'underline': wrapper = '__'; break;
-      default: return;
+  const execCmd = (command: string, value: string | undefined = undefined) => {
+    document.execCommand(command, false, value);
+    editorRef.current?.focus();
+    updateWordCount();
+    if (command === 'fontName' && value) {
+      setSelectedFont(value);
+      setIsFontDropdownOpen(false);
     }
-    
-    const newContent = 
-      editContent.substring(0, start) + 
-      wrapper + selectedText + wrapper + 
-      editContent.substring(end);
-    
-    setEditContent(newContent);
-    
-    setTimeout(() => {
-      textarea.focus();
-      textarea.setSelectionRange(start + wrapper.length, end + wrapper.length);
-    }, 0);
-  }, [editContent]);
-
-  const insertList = useCallback((ordered: boolean) => {
-    const textarea = textAreaRef.current;
-    if (!textarea) return;
-    
-    const start = textarea.selectionStart;
-    const prefix = ordered ? '1. ' : '• ';
-    
-    const newContent = 
-      editContent.substring(0, start) + 
-      '\n' + prefix + 
-      editContent.substring(start);
-    
-    setEditContent(newContent);
-    
-    setTimeout(() => {
-      textarea.focus();
-      textarea.setSelectionRange(start + prefix.length + 1, start + prefix.length + 1);
-    }, 0);
-  }, [editContent]);
-
-  useEffect(() => {
-    textAreaRef.current?.focus();
-  }, []);
+  };
 
   return createPortal(
     <Overlay onClick={handleOverlayClick} onKeyDown={handleKeyDown}>
@@ -284,59 +384,108 @@ export function DocumentEditor({ title, content, onSave, onClose }: DocumentEdit
             placeholder="Document title..."
             autoFocus
           />
-          <CloseButton onClick={onClose}>
+          
+          <DropdownContainer ref={dropdownRef} className="nodrag">
+            <DropdownTrigger onClick={() => setIsFontDropdownOpen(!isFontDropdownOpen)}>
+              {selectedFont}
+            </DropdownTrigger>
+            {isFontDropdownOpen && (
+              <DropdownMenu>
+                <DropdownItem 
+                  onClick={() => execCmd('fontName', 'Georgia')}
+                  $isSelected={selectedFont === 'Georgia'}
+                  style={{ fontFamily: 'Georgia' }}
+                >
+                  Georgia (Default)
+                </DropdownItem>
+                {AVAILABLE_FONTS.map(font => (
+                  <DropdownItem 
+                    key={font} 
+                    onClick={() => execCmd('fontName', font)}
+                    $isSelected={selectedFont === font}
+                    style={{ fontFamily: font }}
+                  >
+                    {font}
+                  </DropdownItem>
+                ))}
+              </DropdownMenu>
+            )}
+          </DropdownContainer>
+
+          <CloseButton onClick={handleSave}>
             <X />
           </CloseButton>
         </Header>
         
         <ToolbarAndContent>
           <Toolbar>
-            <ToolButton title="Text style">
-              <Type />
+            <ToolButton onClick={() => execCmd('formatBlock', 'P')} title="Normal Text">
+               <Type />
+            </ToolButton>
+            <ToolButton onClick={() => execCmd('formatBlock', 'H1')} title="Heading 1">
+               <Heading1 />
+            </ToolButton>
+            <ToolButton onClick={() => execCmd('formatBlock', 'H2')} title="Heading 2">
+               <Heading2 />
             </ToolButton>
             <Divider />
-            <ToolButton onClick={() => applyFormat('bold')} title="Bold (Ctrl+B)">
+            <ToolButton onClick={() => execCmd('bold')} title="Bold (Ctrl+B)">
               <Bold />
             </ToolButton>
-            <ToolButton onClick={() => applyFormat('italic')} title="Italic (Ctrl+I)">
+            <ToolButton onClick={() => execCmd('italic')} title="Italic (Ctrl+I)">
               <Italic />
             </ToolButton>
-            <ToolButton onClick={() => applyFormat('strikethrough')} title="Strikethrough">
+            <ToolButton onClick={() => execCmd('strikethrough')} title="Strikethrough">
               <Strikethrough />
             </ToolButton>
-            <ToolButton onClick={() => applyFormat('underline')} title="Underline (Ctrl+U)">
+            <ToolButton onClick={() => execCmd('underline')} title="Underline (Ctrl+U)">
               <Underline />
             </ToolButton>
             <Divider />
-            <ToolButton onClick={() => insertList(false)} title="Bullet list">
+            <ToolButton onClick={() => execCmd('insertUnorderedList')} title="Bullet list">
               <List />
             </ToolButton>
-            <ToolButton onClick={() => insertList(true)} title="Numbered list">
+            <ToolButton onClick={() => execCmd('insertOrderedList')} title="Numbered list">
               <ListOrdered />
             </ToolButton>
             <Divider />
-            <ToolButton title="Align">
+            <ToolButton onClick={() => execCmd('justifyLeft')} title="Align Left">
               <AlignLeft />
             </ToolButton>
+            <ToolButton onClick={() => execCmd('justifyCenter')} title="Align Center">
+              <AlignCenter />
+            </ToolButton>
+             <ToolButton onClick={() => execCmd('justifyRight')} title="Align Right">
+              <AlignRight />
+            </ToolButton>
+
           </Toolbar>
           
           <ContentArea>
-            <TextArea
-              ref={textAreaRef}
-              value={editContent}
-              onChange={(e) => setEditContent(e.target.value)}
-              placeholder="Start typing..."
-              onKeyDown={handleKeyDown}
+            <EditableContent
+              ref={editorRef}
+              contentEditable
+              suppressContentEditableWarning
+              onInput={updateWordCount}
+              onKeyDown={(e) => {
+                  e.stopPropagation(); // Prevent canvas hotkeys
+                  if (e.key === 'Tab') {
+                      e.preventDefault();
+                      document.execCommand('insertText', false, '\t');
+                  }
+              }}
+              data-placeholder="Start typing..."
             />
           </ContentArea>
         </ToolbarAndContent>
         
         <Footer>
           <WordCountDisplay>{wordCount} words</WordCountDisplay>
-          <SaveButton onClick={handleSave}>Save</SaveButton>
+          <SaveButton onClick={handleSave}>Done</SaveButton>
         </Footer>
       </EditorContainer>
     </Overlay>,
     document.body
   );
 }
+

@@ -18,11 +18,11 @@ const BreadcrumbContainer = styled.nav`
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  background: rgba(20, 20, 30, 0.9);
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(20px);
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border-radius: 0;
+  border: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   font-family: 'Inter', system-ui, sans-serif;
 `;
 
@@ -33,15 +33,15 @@ const BreadcrumbItem = styled.button<{ $isActive?: boolean }>`
   padding: 6px 10px;
   background: ${(props) => 
     props.$isActive 
-      ? 'rgba(99, 102, 241, 0.2)' 
+      ? 'rgba(99, 102, 241, 0.15)' 
       : 'transparent'
   };
   border: none;
-  border-radius: 8px;
+  border-radius: 0;
   color: ${(props) => 
     props.$isActive 
-      ? '#a5b4fc' 
-      : 'rgba(255, 255, 255, 0.7)'
+      ? '#6366f1' 
+      : '#333333'
   };
   font-size: 13px;
   font-weight: 500;
@@ -49,8 +49,8 @@ const BreadcrumbItem = styled.button<{ $isActive?: boolean }>`
   transition: all 0.2s ease;
   
   &:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: rgba(99, 102, 241, 0.1);
+    color: #6366f1;
   }
   
   svg {
@@ -59,7 +59,7 @@ const BreadcrumbItem = styled.button<{ $isActive?: boolean }>`
 `;
 
 const Separator = styled.span`
-  color: rgba(255, 255, 255, 0.3);
+  color: #333333;
   display: flex;
   align-items: center;
 `;

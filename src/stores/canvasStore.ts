@@ -17,6 +17,7 @@ interface CanvasState {
   
   // Selection
   selectedNodeIds: string[];
+  selectionBounds: { x: number; y: number; width: number; height: number } | null;
   maxZIndex: number;
   
   // Connection drafting
@@ -25,6 +26,8 @@ interface CanvasState {
     currentX: number;
     currentY: number;
   } | null;
+
+  selectedConnectionId: string | null;
 
   // Tools
   activeTool: 'select' | 'section' | 'hand';
@@ -39,6 +42,7 @@ interface CanvasState {
   moveNode: (id: string, x: number, y: number) => void;
   selectNode: (id: string | null, multi?: boolean) => void; // multi=true adds/toggles
   selectNodes: (ids: string[]) => void; // Set exact list
+  setSelectionBounds: (bounds: { x: number; y: number; width: number; height: number } | null) => void;
   bringToFront: (id: string) => void;
   
   // Board navigation
@@ -48,6 +52,9 @@ interface CanvasState {
   
   // Connections
   addConnection: (sourceId: string, targetId: string) => void;
+  selectConnection: (id: string | null) => void;
+  updateConnection: (id: string, updates: Partial<Connection>) => void;
+  deleteConnection: (id: string) => void;
   removeConnection: (connectionId: string) => void;
   startConnecting: (sourceId: string, x: number, y: number) => void;
   updateConnecting: (x: number, y: number) => void;
@@ -65,8 +72,8 @@ const createDemoNodes = (): Record<string, CanvasNode> => {
       type: 'board',
       x: 200,
       y: 150,
-      width: 220,
-      height: 180,
+      width: 74,
+      height: 84,
       parentBoardId: null,
       data: { name: 'Project Alpha', color: '#6366f1' },
       zIndex: 1,
@@ -77,8 +84,8 @@ const createDemoNodes = (): Record<string, CanvasNode> => {
       type: 'board',
       x: 500,
       y: 200,
-      width: 220,
-      height: 180,
+      width: 74,
+      height: 84,
       parentBoardId: null,
       data: { name: 'Ideas & Research', color: '#22c55e' },
       zIndex: 2,
@@ -102,8 +109,8 @@ const createDemoNodes = (): Record<string, CanvasNode> => {
       type: 'board',
       x: 150,
       y: 120,
-      width: 200,
-      height: 160,
+      width: 74,
+      height: 84,
       parentBoardId: 'demo-board-1',
       data: { name: 'Deep Dive', color: '#f59e0b' },
       zIndex: 1,
@@ -147,18 +154,43 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   boardPath: [],
   connectionDraft: null,
   selectedNodeIds: [],
+  selectionBounds: null,
+  selectedConnectionId: null,
   maxZIndex: 10,
   activeTool: 'select',
 
   setActiveTool: (tool) => set({ activeTool: tool }),
 
+  // ... (existing actions)
+
+  selectConnection: (id) => {
+    set({ selectedConnectionId: id, selectedNodeIds: [] }); // Deselect nodes when selecting connection
+  },
+
+  updateConnection: (id, updates) => {
+    set((state) => ({
+      connections: state.connections.map((c) =>
+        c.id === id ? { ...c, ...updates } : c
+      ),
+    }));
+  },
+
+  deleteConnection: (id) => {
+    set((state) => ({
+      connections: state.connections.filter((c) => c.id !== id),
+      selectedConnectionId: state.selectedConnectionId === id ? null : state.selectedConnectionId,
+    }));
+  },
+
   addNode: (type, x, y, data = {}, width, height) => {
+    // ... existing implementation
+
     const id = generateId();
     const { currentBoardId, maxZIndex } = get();
     
     // Default sizes if not provided
-    const defaultWidth = type === 'board' ? 220 : 280;
-    const defaultHeight = type === 'board' ? 180 : 160;
+    const defaultWidth = type === 'board' ? 80 : 280;
+    const defaultHeight = type === 'board' ? 90 : 160;
 
     const newNode: CanvasNode = {
       id,
@@ -232,7 +264,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   selectNode: (id, multi = false) => {
     if (id === null) {
-      set({ selectedNodeIds: [] });
+      set({ selectedNodeIds: [], selectionBounds: null });
       return;
     }
 
@@ -242,6 +274,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         if (isSelected) {
           // Deselect if already selected (toggle)
           return { selectedNodeIds: state.selectedNodeIds.filter(nid => nid !== id) };
+          // Note: We don't clear selectionBounds here as user might still be building selection, 
+          // but arguably dragging overrides it anyway. 
         } else {
           get().bringToFront(id); // Bring new selection to front
           return { selectedNodeIds: [...state.selectedNodeIds, id] };
@@ -249,16 +283,21 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       });
     } else {
       // Single select (replace)
-      // Optimization: Don't trigger update if already selected and it's the only one
-      // But we might want to bring it to front again?
-      set({ selectedNodeIds: [id] });
+      set({ selectedNodeIds: [id], selectionBounds: null }); // Clear bounds on single click
       get().bringToFront(id);
     }
   },
 
   selectNodes: (ids) => {
     set({ selectedNodeIds: ids });
-    // Maybe bring all to front? No, might mess up relative z-index
+    // If selecting empty list, clear bounds
+    if (ids.length === 0) {
+        set({ selectionBounds: null });
+    }
+  },
+
+  setSelectionBounds: (bounds) => {
+    set({ selectionBounds: bounds });
   },
 
   bringToFront: (id) => {
@@ -328,7 +367,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
     const id = `conn_${Date.now()}`;
     set((state) => ({
-      connections: [...state.connections, { id, sourceId, targetId }],
+      connections: [...state.connections, { id, sourceId, targetId, type: 'straight' }],
     }));
   },
 

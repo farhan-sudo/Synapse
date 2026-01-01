@@ -2,7 +2,7 @@
 
 import React, { useRef } from 'react';
 import styled from '@emotion/styled';
-import { MousePointer2, Hand, StickyNote, Folder, Image as ImageIcon, Link as LinkIcon, Grid3X3, Frame, CheckSquare, FileText, Pencil } from 'lucide-react';
+import { MousePointer2, Hand, StickyNote, Folder, Image as ImageIcon, Link as LinkIcon, Grid3X3, Frame, CheckSquare, FileText, Pencil, MapPin, Music, Video, Palette } from 'lucide-react';
 import { useViewportStore } from '@/stores/viewportStore';
 import { useCanvasStore } from '@/stores/canvasStore';
 
@@ -11,24 +11,23 @@ const ToolbarContainer = styled.div`
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(30, 30, 40, 0.6);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
   padding: 8px;
   display: flex;
   gap: 8px;
   z-index: 1000;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
 `;
 
 const ToolButton = styled.button<{ $isActive?: boolean }>`
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 10px;
   border: none;
-  background: ${(props) => (props.$isActive ? 'rgba(99, 102, 241, 0.2)' : 'transparent')};
-  color: ${(props) => (props.$isActive ? '#6366f1' : '#a1a1aa')};
+  background: ${(props) => (props.$isActive ? '#52525b' : 'transparent')};
+  color: ${(props) => (props.$isActive ? '#ffffffff' : '#52525b')};
   display: flex;
   align-items: center;
   justify-content: center;
@@ -36,7 +35,7 @@ const ToolButton = styled.button<{ $isActive?: boolean }>`
   transition: all 0.2s;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: #52525b;
     color: white;
   }
 `;
@@ -224,6 +223,46 @@ export function Toolbar() {
         style={{ cursor: 'grab' }}
       >
         <Pencil size={20} />
+      </ToolButton>
+
+      <ToolButton 
+        as="div"
+        draggable 
+        onDragStart={(e) => handleDragStart(e, 'map')}
+        title="Map (Drag to add)"
+        style={{ cursor: 'grab' }}
+      >
+        <MapPin size={20} />
+      </ToolButton>
+
+      <ToolButton 
+        as="div"
+        draggable 
+        onDragStart={(e) => handleDragStart(e, 'audio')}
+        title="Audio (Drag to add)"
+        style={{ cursor: 'grab' }}
+      >
+        <Music size={20} />
+      </ToolButton>
+
+      <ToolButton 
+        as="div"
+        draggable 
+        onDragStart={(e) => handleDragStart(e, 'video')}
+        title="Video (Drag to add)"
+        style={{ cursor: 'grab' }}
+      >
+        <Video size={20} />
+      </ToolButton>
+
+      <ToolButton 
+        as="div"
+        draggable 
+        onDragStart={(e) => handleDragStart(e, 'color')}
+        title="Color (Drag to add)"
+        style={{ cursor: 'grab' }}
+      >
+        <Palette size={20} />
       </ToolButton>
     </ToolbarContainer>
   );

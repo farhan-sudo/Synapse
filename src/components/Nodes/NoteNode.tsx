@@ -16,8 +16,7 @@ const NoteContent = styled.div`
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.9);
-  white-space: pre-wrap;
+  color: #333333;
   white-space: pre-wrap;
   outline: none;
   overflow: auto;
@@ -32,12 +31,14 @@ const NoteContent = styled.div`
   
   &::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.2);
-    border-radius: 2px;
+    border-radius: 0;
   }
 
   &:empty:before {
-    content: 'Type something...';
-    color: rgba(255, 255, 255, 0.3);
+    content: attr(data-placeholder);
+    color: rgba(51, 51, 51, 0.35);
+    font-style: italic;
+    pointer-events: none;
   }
 `;
 
@@ -45,6 +46,8 @@ export function NoteNode({ node }: NoteNodeProps) {
   const { updateNode } = useCanvasStore();
   const [isEditing, setIsEditing] = React.useState(false);
   const contentRef = React.useRef<HTMLDivElement>(null);
+  
+  const content = (node.data.content as string) || '';
   
   const handleDoubleClick = () => {
     setIsEditing(true);
@@ -76,13 +79,14 @@ export function NoteNode({ node }: NoteNodeProps) {
         suppressContentEditableWarning
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
+        data-placeholder="New note..."
         className={isEditing ? "nodrag" : ""} // Only prevent dragging when editing
         style={{ 
           cursor: isEditing ? 'text' : 'inherit',
           userSelect: isEditing ? 'text' : 'none'
         }}
       >
-        {node.data.content as string}
+        {content}
       </NoteContent>
     </BaseNode>
   );

@@ -17,18 +17,36 @@ const SectionWrapper = styled.div<{ $isSelected: boolean; $zIndex: number }>`
 `;
 
 // The visible section background - solid color
-const SectionBackground = styled.div<{ $isSelected: boolean }>`
+const SectionBackground = styled.div<{ $isSelected: boolean; $color: string; $borderStyle: string }>`
   position: absolute;
   inset: 0;
-  border: 2px solid ${(props) => props.$isSelected ? 'rgba(99, 102, 241, 0.8)' : 'rgba(99, 102, 241, 0.4)'};
-  border-radius: 12px;
-  background: rgba(30, 30, 45, 0.95); /* Solid dark background */
-  pointer-events: none; /* Background is not interactive */
-  transition: border-color 0.2s ease, background 0.2s ease;
+  border: 3px ${(props) => props.$borderStyle || 'solid'} ${(props) => props.$color};
+  border-radius: 4px;
+  background: ${(props) => {
+    // Hex to rgba helper or just use simple opacity trick if color is hex
+    // Simplest approach: use CSS variable or just assume hex and use opacity for now?
+    // Let's rely on the color being a valid CSS string. 
+    // If it's hex, we can't easily add alpha without conversion. 
+    // Let's wrap it in a container with opacity? No, that affects content.
+    // Let's use generic logic: if it starts with #, likely hex.
+    
+    // Quick hex to rgba for 0.1 opacity
+    const c = props.$color;
+    if (c.startsWith('#') && c.length === 7) {
+        const r = parseInt(c.slice(1, 3), 16);
+        const g = parseInt(c.slice(3, 5), 16);
+        const b = parseInt(c.slice(5, 7), 16);
+        return `rgba(${r}, ${g}, ${b}, 0.1)`;
+    }
+    return c; // Fallback or if already rgba
+  }};
+  box-shadow: none;
+  pointer-events: none;
+  transition: box-shadow 0.2s ease, background 0.2s ease, border 0.2s ease;
   
-  /* Selection halo */
+  /* Selection style - thicker border instead of halo */
   ${(props) => props.$isSelected && `
-    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.3);
+    border-width: 4px;
   `}
 `;
 
@@ -37,7 +55,7 @@ const SectionBackground = styled.div<{ $isSelected: boolean }>`
 const DragHandle = styled.div`
   position: absolute;
   inset: 0;
-  border-radius: 12px;
+  border-radius: 0;
   pointer-events: auto; /* Capture mouse events */
   cursor: grab;
   z-index: 1; /* Low z-index so nodes inside take priority */
@@ -47,19 +65,34 @@ const DragHandle = styled.div`
   }
 `;
 
+// Helper to get contrast color (black or white)
+function getContrastColor(hexColor: string) {
+  // Default to white if invalid
+  if (!hexColor || !hexColor.startsWith('#')) return '#fff';
+  
+  const r = parseInt(hexColor.substr(1, 2), 16);
+  const g = parseInt(hexColor.substr(3, 2), 16);
+  const b = parseInt(hexColor.substr(5, 2), 16);
+  
+  // YIQ equation
+  const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+  return (yiq >= 128) ? '#1e1e24' : '#ffffff';
+}
+
 // Section label - positioned above the section
-const SectionLabel = styled.div<{ $isSelected: boolean }>`
+const SectionLabel = styled.div<{ $isSelected: boolean; $color: string }>`
   position: absolute;
-  top: -32px;
+  top: -8px;
   left: 0;
+  transform: translateY(-100%);
   font-size: 13px;
   font-weight: 600;
-  color: ${(props) => props.$isSelected ? '#fff' : 'rgba(255, 255, 255, 0.8)'};
+  color: ${(props) => getContrastColor(props.$color)};
   text-transform: uppercase;
   letter-spacing: 1px;
   padding: 6px 12px;
-  background: ${(props) => props.$isSelected ? '#6366f1' : 'rgba(99, 102, 241, 0.6)'};
-  border-radius: 6px;
+  background: ${(props) => props.$color};
+  border-radius: 0;
   pointer-events: auto; /* Label is also draggable */
   cursor: grab;
   user-select: none;
@@ -74,7 +107,7 @@ const SectionLabel = styled.div<{ $isSelected: boolean }>`
 const LabelInput = styled.input`
   font-size: 13px;
   font-weight: 600;
-  color: #fff;
+  color: inherit;
   text-transform: uppercase;
   letter-spacing: 1px;
   padding: 0;
@@ -85,7 +118,8 @@ const LabelInput = styled.input`
   min-width: 60px;
   
   &::placeholder {
-    color: rgba(255, 255, 255, 0.5);
+    color: inherit;
+    opacity: 0.7;
   }
 `;
 
@@ -124,57 +158,78 @@ const ConnectionHandle = styled.div<{ $position: 'top' | 'right' | 'bottom' | 'l
   position: absolute;
   width: 12px;
   height: 12px;
-  background: #6f6f7d;
-  border: 2px solid #1e1e28;
+  background: #ECEFF6;
+  border: 4px solid #6366f1;
   border-radius: 50%;
   cursor: crosshair;
   pointer-events: auto;
   opacity: ${(props) => props.$isVisible ? 1 : 0};
-  transition: opacity 0.2s ease, background 0.2s ease, transform 0.15s ease;
+  transition: width 0.15s ease, height 0.15s ease, background 0.15s ease, opacity 0.2s ease;
   z-index: 20;
-  
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  /* Plus icon using pseudo-elements */
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+  &::before {
+    width: 8px;
+    height: 2px;
+  }
+  &::after {
+    width: 2px;
+    height: 8px;
+  }
+
+  &:hover {
+    width: 18px;
+    height: 18px;
+    background: #6366f1;
+    &::before,
+    &::after {
+      background: white;
+    }
+  }
+
+  /* Positioning - attached to border edge */
   ${(props) => {
     switch (props.$position) {
       case 'top':
         return `
           top: -6px;
           left: 50%;
-          transform: translateX(-50%);
+          margin-left: -6px;
+          &:hover { margin-left: -9px; margin-top: -3px; }
         `;
       case 'right':
         return `
           right: -6px;
           top: 50%;
-          transform: translateY(-50%);
+          margin-top: -6px;
+          &:hover { margin-top: -9px; margin-right: -3px; }
         `;
       case 'bottom':
         return `
           bottom: -6px;
           left: 50%;
-          transform: translateX(-50%);
+          margin-left: -6px;
+          &:hover { margin-left: -9px; margin-bottom: -3px; }
         `;
       case 'left':
         return `
           left: -6px;
           top: 50%;
-          transform: translateY(-50%);
+          margin-top: -6px;
+          &:hover { margin-top: -9px; margin-left: -3px; }
         `;
     }
   }}
-  
-  &:hover {
-    background: #6366f1;
-    transform: ${(props) => {
-      switch (props.$position) {
-        case 'top':
-        case 'bottom':
-          return 'translateX(-50%) scale(1.2)';
-        case 'left':
-        case 'right':
-          return 'translateY(-50%) scale(1.2)';
-      }
-    }};
-  }
 `;
 
 interface SectionNodeProps {
@@ -232,7 +287,7 @@ export function SectionNode({ node }: SectionNodeProps) {
     
     // Find and include all fully contained nodes
     Object.values(currentNodes).forEach(n => {
-      if (n.id !== node.id && n.type !== 'section' && isInside(n, node)) {
+      if (n.id !== node.id && isInside(n, node)) {
         positions[n.id] = { x: n.x, y: n.y };
       }
     });
@@ -358,11 +413,17 @@ export function SectionNode({ node }: SectionNodeProps) {
       onMouseLeave={handleWrapperLeave}
       onMouseUp={handleMouseUp}
     >
-      <SectionBackground $isSelected={isSelected} />
+      <SectionBackground 
+        $isSelected={isSelected} 
+        $color={(node.data.color as string) || '#6366f1'} 
+        $borderStyle={(node.data.borderStyle as string) || 'solid'}
+      />
       
       {/* Drag handle (border frame) */}
       <DragHandle
         ref={handleRef}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -373,6 +434,9 @@ export function SectionNode({ node }: SectionNodeProps) {
       <SectionLabel
         ref={labelRef}
         $isSelected={isSelected}
+        $color={(node.data.color as string) || '#6366f1'}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
         onPointerDown={isEditing ? undefined : handlePointerDown}
         onPointerMove={isEditing ? undefined : handlePointerMove}
         onPointerUp={isEditing ? undefined : handlePointerUp}

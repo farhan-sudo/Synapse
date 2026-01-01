@@ -8,4 +8,8 @@ export { SectionNode } from './SectionNode';
 export { TaskNode } from './TaskNode';
 export { DocumentNode } from './DocumentNode';
 export { SketchNode } from './SketchNode';
+export { MapNode } from './MapNode';
+export { AudioNode } from './AudioNode';
+export { VideoNode } from './VideoNode';
+export { ColorNode } from './ColorNode';
 

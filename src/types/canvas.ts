@@ -1,6 +1,6 @@
 // Node and Canvas Type Definitions
 
-export type NodeType = 'note' | 'board' | 'media' | 'link' | 'table' | 'section' | 'task' | 'document' | 'sketch';
+export type NodeType = 'note' | 'board' | 'media' | 'link' | 'table' | 'section' | 'task' | 'document' | 'sketch' | 'map' | 'audio' | 'video' | 'color';
 
 export interface NodeData {
   content?: string; // For notes
@@ -11,6 +11,8 @@ export interface NodeData {
   rows?: number;    // For tables
   cols?: number;    // For tables
   tableData?: Record<string, string>; // For tables (cellId -> content)
+  colWidths?: Record<number, number>; // For tables (colIndex -> width)
+  rowHeights?: Record<number, number>; // For tables (rowIndex -> height)
   
   // Todo
   items?: { id: string; text: string; completed: boolean }[];
@@ -39,7 +41,12 @@ export interface Connection {
   id: string;
   sourceId: string;
   targetId: string;
+  type?: 'straight' | 'curve';
+  controlPoint?: { x: number; y: number };
   color?: string;
+  thickness?: number; // default 2
+  strokeStyle?: 'solid' | 'dashed' | 'dotted';
+  label?: string;
 }
 
 export interface BoardPath {

@@ -18,49 +18,77 @@ const Handle = styled.div<{ $position: 'top' | 'right' | 'bottom' | 'left' }>`
   position: absolute;
   width: 12px;
   height: 12px;
-  background: #6f6f7d;
-  border: 2px solid #1e1e28;
+  background: #ECEFF6;
+  border: 4px solid #2196f3;
   border-radius: 50%;
   cursor: crosshair;
   opacity: 0;
   z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: width 0.15s ease, height 0.15s ease, background 0.15s ease;
 
+  /* Plus icon using pseudo-elements */
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+  &::before {
+    width: 8px;
+    height: 2px;
+  }
+  &::after {
+    width: 2px;
+    height: 8px;
+  }
+
+  &:hover {
+    width: 18px;
+    height: 18px;
+    background: #2196f3;
+    &::before,
+    &::after {
+      background: white;
+    }
+  }
+
+  /* Positioning with gap (~12px from node edge), centered using margin */
   ${(props) => {
     switch (props.$position) {
       case 'top':
         return `
           top: -6px;
           left: 50%;
-          transform: translateX(-50%);
-          &:hover { transform: translateX(-50%) scale(1.2); }
+          margin-left: -6px;
+          &:hover { margin-left: -9px; margin-top: -3px; }
         `;
       case 'right':
         return `
           right: -6px;
           top: 50%;
-          transform: translateY(-50%);
-          &:hover { transform: translateY(-50%) scale(1.2); }
+          margin-top: -6px;
+          &:hover { margin-top: -9px; margin-right: -3px; }
         `;
       case 'bottom':
         return `
           bottom: -6px;
           left: 50%;
-          transform: translateX(-50%);
-          &:hover { transform: translateX(-50%) scale(1.2); }
+          margin-left: -6px;
+          &:hover { margin-left: -9px; margin-bottom: -3px; }
         `;
       case 'left':
         return `
           left: -6px;
           top: 50%;
-          transform: translateY(-50%);
-          &:hover { transform: translateY(-50%) scale(1.2); }
+          margin-top: -6px;
+          &:hover { margin-top: -9px; margin-left: -3px; }
         `;
     }
   }}
-
-  &:hover {
-    background: #6366f1;
-  }
 `;
 
 const NodeWrapper = styled.div<{ $isSelected: boolean; $zIndex: number; $nodeType: string }>`
@@ -71,38 +99,44 @@ const NodeWrapper = styled.div<{ $isSelected: boolean; $zIndex: number; $nodeTyp
   z-index: ${(props) => props.$zIndex};
   
   /* Default card styling */
-  ${(props) => props.$nodeType !== 'media' && props.$nodeType !== 'table' && props.$nodeType !== 'section' && props.$nodeType !== 'sketch' && `
-    border-radius: 16px;
-    background: rgba(30, 30, 40, 0.8);
+  ${(props) => props.$nodeType !== 'media' && props.$nodeType !== 'table' && props.$nodeType !== 'section' && props.$nodeType !== 'sketch' && props.$nodeType !== 'board' && props.$nodeType !== 'document' && `
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    border: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    color: #333333;
   `}
 
-  /* Media/Table/Section/Sketch styling (Frameless) */
-  ${(props) => (props.$nodeType === 'media' || props.$nodeType === 'table' || props.$nodeType === 'section' || props.$nodeType === 'sketch') && `
+  /* Media/Table/Section/Sketch/Board/Document styling (Frameless) */
+  ${(props) => (props.$nodeType === 'media' || props.$nodeType === 'table' || props.$nodeType === 'section' || props.$nodeType === 'sketch' || props.$nodeType === 'board' || props.$nodeType === 'document') && `
     background: transparent;
     border-radius: 0;
   `}
   
-  ${(props) =>
-    props.$isSelected &&
-    `
-    /* Selection halo */
-    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.6);
-  `}
+
 
   &:hover {
-    ${(props) => props.$nodeType !== 'media' && props.$nodeType !== 'table' && props.$nodeType !== 'section' && props.$nodeType !== 'sketch' && `border-color: rgba(255, 255, 255, 0.2);`}
+    /* No shadow on hover - keep flat */
   }
 
-  &:hover .connection-handle,
-  &:hover .resize-handle {
-    opacity: ${(props) => (props.$isSelected ? 0 : 1)};
-  }
+  /* Only show resize handle on hover if NOT selected (optional, but standard) */
+  /* User wants connection handles ONLY on select. */
   
-  /* Show resize handle when selected */
+  /* Hide handles by default */
+  & .connection-handle {
+    opacity: 0;
+    pointer-events: none; /* Prevent accidental clicks when hidden */
+    transition: opacity 0.2s ease;
+  }
+
+  /* Show handles when selected */
   ${(props) => props.$isSelected && `
+    & .connection-handle {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    
     & .resize-handle {
       opacity: 1 !important;
     }
@@ -140,20 +174,20 @@ const ResizeHandle = styled.div`
     right: 10px;
     width: 8px;
     height: 8px;
-    border-bottom: 2px solid rgba(255, 255, 255, 0.6);
-    border-right: 2px solid rgba(255, 255, 255, 0.6);
+    border-bottom: 2px solid rgba(0, 0, 0, 0.3);
+    border-right: 2px solid rgba(0, 0, 0, 0.3);
     border-bottom-right-radius: 2px;
   }
 
   &:hover::after {
-    border-color: rgba(255, 255, 255, 1);
+    border-color: rgba(0, 0, 0, 0.6);
   }
 `;
 const NodeContent = styled.div<{ $nodeType: string }>`
   width: 100%;
   height: 100%;
-  padding: ${(props) => (props.$nodeType === 'media' || props.$nodeType === 'table' || props.$nodeType === 'section' || props.$nodeType === 'sketch' ? '0' : '16px')};
-  overflow: hidden;
+  padding: ${(props) => (props.$nodeType === 'media' || props.$nodeType === 'table' || props.$nodeType === 'section' || props.$nodeType === 'sketch' || props.$nodeType === 'board' || props.$nodeType === 'document' || props.$nodeType === 'link' || props.$nodeType === 'map' || props.$nodeType === 'audio' || props.$nodeType === 'video' || props.$nodeType === 'color' ? '0' : '16px')};
+  overflow: ${(props) => (props.$nodeType === 'board' || props.$nodeType === 'section' || props.$nodeType === 'sketch' ? 'visible' : 'hidden')};
 `;
 
 export function BaseNode({ node, children, onDoubleClick }: BaseNodeProps) {
@@ -229,8 +263,8 @@ export function BaseNode({ node, children, onDoubleClick }: BaseNodeProps) {
       let newWidth: number;
       let newHeight: number;
 
-      // For media nodes, maintain aspect ratio
-      if (node.type === 'media') {
+      // For media, link, and video nodes, maintain aspect ratio
+      if (node.type === 'media' || node.type === 'link' || node.type === 'video') {
         const aspectRatio = startWidth / startHeight;
         const scaleFactor = Math.max(
           (startWidth + deltaX) / startWidth,
@@ -260,6 +294,8 @@ export function BaseNode({ node, children, onDoubleClick }: BaseNodeProps) {
   return (
     <NodeWrapper
       ref={dragRef}
+      draggable={false}
+      onDragStart={(e) => e.preventDefault()}
       data-node-id={node.id}
       $isSelected={isSelected}
       $zIndex={node.zIndex}
@@ -281,8 +317,8 @@ export function BaseNode({ node, children, onDoubleClick }: BaseNodeProps) {
       <Handle $position="bottom" className="connection-handle" onMouseDown={handleConnectStart} />
       <Handle $position="left" className="connection-handle" onMouseDown={handleConnectStart} />
       
-      {/* Resize Handle (except for boards, tables, tasks, and documents) */}
-      {!['table', 'section', 'document', 'sketch', 'board'].includes(node.type) && (
+      {/* Resize Handle (except for boards, tables, tasks, documents, and audio) */}
+      {!['table', 'section', 'document', 'sketch', 'board', 'audio'].includes(node.type) && (
         <ResizeHandle
           className="resize-handle nodrag p-1"
           onPointerDown={handleResizeStart}

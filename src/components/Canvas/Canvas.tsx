@@ -7,9 +7,10 @@ import { useCanvasStore } from '@/stores/canvasStore';
 import { useViewportStore } from '@/stores/viewportStore';
 import { useBoardTransition } from '@/hooks/useBoardTransition';
 import { useCanvasCoords } from '@/hooks/useCanvasCoords';
-import { BoardNode, NoteNode, MediaNode, LinkNode, TableNode, SectionNode, TaskNode, DocumentNode, SketchNode } from '@/components/Nodes';
+import { BoardNode, NoteNode, MediaNode, LinkNode, TableNode, SectionNode, TaskNode, DocumentNode, SketchNode, MapNode, AudioNode, VideoNode, ColorNode } from '@/components/Nodes';
 import { Breadcrumbs } from '@/components/Navigation/Breadcrumbs';
 import { ConnectionLayer } from '@/components/Connections/ConnectionLayer';
+import { NodeToolbarLayer } from '@/components/Canvas/NodeToolbarLayer';
 import { Toolbar } from '@/components/UI/Toolbar';
 import { CanvasNode } from '@/types/canvas';
 
@@ -17,7 +18,7 @@ const CanvasContainer = styled.div`
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: linear-gradient(135deg, #0a0a0f 0%, #151520 50%, #0d0d15 100%);
+  background: #ECEFF6;
   cursor: default;
   
   &.panning {
@@ -40,14 +41,15 @@ const CanvasViewport = styled.div`
 `;
 
 const GridPattern = styled.div`
-  position: absolute;
-  inset: -100%;
-  width: 300%;
-  height: 300%;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   background-image: 
-    radial-gradient(circle, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    radial-gradient(circle, #d4d4d8 1px, transparent 1px);
   background-size: 40px 40px;
   pointer-events: none;
+  z-index: 0;
 `;
 
 const CanvasHint = styled.div`
@@ -56,26 +58,27 @@ const CanvasHint = styled.div`
   right: 20px;
   z-index: 1000;
   padding: 12px 16px;
-  background: rgba(20, 20, 30, 0.9);
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(20px);
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  border: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
+  color: #333333;
   
   kbd {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.08);
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: 0;
     margin: 0 4px;
   }
 `;
 
 const SelectionRect = styled.div`
   position: absolute;
-  border: 1px solid rgba(99, 102, 241, 0.8);
-  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(33, 150, 243, 0.8);
+  background: rgba(33, 150, 243, 0.1);
   pointer-events: none;
   z-index: 9999;
 `;
@@ -87,7 +90,7 @@ function renderNode(
 ) {
   switch (node.type) {
     case 'board':
-      return <BoardNode key={node.id} node={node} onEnterBoard={onEnterBoard} />;
+      return <BoardNode key={node.id} node={node} />;
     case 'note':
       return <NoteNode key={node.id} node={node} />;
     case 'media':
@@ -104,6 +107,14 @@ function renderNode(
       return <DocumentNode key={node.id} node={node} />;
     case 'sketch':
       return <SketchNode key={node.id} node={node} />;
+    case 'map':
+      return <MapNode key={node.id} node={node} />;
+    case 'audio':
+      return <AudioNode key={node.id} node={node} />;
+    case 'video':
+      return <VideoNode key={node.id} node={node} />;
+    case 'color':
+      return <ColorNode key={node.id} node={node} />;
     default:
       return <NoteNode key={node.id} node={node} />;
   }
@@ -129,7 +140,8 @@ export function Canvas() {
     updateConnecting,
     endConnecting,
     connectionDraft,
-    selectNode
+    selectNode,
+    selectConnection
   } = useCanvasStore();
   
   const { screenToCanvas } = useCanvasCoords();
@@ -171,18 +183,21 @@ export function Canvas() {
         setSpacePressed(true);
       }
 
-      // Deletion with Delete/Backspace
-      if (e.code === 'Delete' || e.code === 'Backspace') {
-        // Ignore if typing in an input or contentEditable
-        if (document.activeElement?.tagName === 'INPUT' || 
-            document.activeElement?.tagName === 'TEXTAREA' ||
-            document.activeElement?.getAttribute('contenteditable') === 'true') {
+      // Deletion      // Delete / Backspace for deletion
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        // Don't delete if typing in an input
+        if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable) {
           return;
         }
 
-        if (useCanvasStore.getState().selectedNodeIds.length > 0) {
-          e.preventDefault();
-          useCanvasStore.getState().deleteSelectedNodes();
+        const { selectedNodeIds, selectedConnectionId, deleteSelectedNodes, deleteConnection } = useCanvasStore.getState();
+
+        if (selectedConnectionId) {
+          deleteConnection(selectedConnectionId);
+        }
+        
+        if (selectedNodeIds.length > 0) {
+          deleteSelectedNodes();
         }
       }
     };
@@ -224,12 +239,13 @@ export function Canvas() {
       if (!isOnNode) {
         if (useCanvasStore.getState().activeTool !== 'section') {
             selectNode(null);
+            selectConnection(null);
         }
         selectionStartRef.current = { x: e.clientX, y: e.clientY };
         return;
       }
     }
-  }, [isSpacePressed, startPanning, selectNode]);
+  }, [isSpacePressed, startPanning, selectNode, selectConnection]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     // 1. Panning
@@ -347,6 +363,32 @@ export function Canvas() {
               
               useCanvasStore.getState().setActiveTool('select');
           }
+      } else if (selectionBox && selectionBox.w > 2 && selectionBox.h > 2) {
+          // Standard Drag Selection - save the bounds!
+          const { x, y } = screenToCanvas(selectionBox.x, selectionBox.y);
+          const scale = useViewportStore.getState().scale;
+          const canvasW = selectionBox.w / scale;
+          const canvasH = selectionBox.h / scale;
+
+          // Only set bounds if we actually selected something or just want to show the box?
+          // User said "the trace of drag to select exists".
+          if (useCanvasStore.getState().selectedNodeIds.length > 0) {
+             useCanvasStore.getState().setSelectionBounds({
+                 x,
+                 y,
+                 width: canvasW,
+                 height: canvasH
+             });
+          }
+      } else {
+         // Clicked without dragging (or tiny drag)
+         if (!useCanvasStore.getState().activeTool || useCanvasStore.getState().activeTool === 'select') {
+             // If we clicked empty space, we normally deselect.
+             // We cleared selectionBounds in handleMouseDown? No we didn't.
+             // But selectNode(null) clears it.
+             // If we clicked a node, selectNode was handled by the node itself?
+             // Actually handleMouseDown handles background clicks.
+         }
       }
 
       selectionStartRef.current = null;
@@ -454,7 +496,7 @@ export function Canvas() {
           
           let data = {};
           if (nodeType === 'note') {
-            data = { content: 'New note' };
+            data = { content: '' };
           } else if (nodeType === 'board') {
             data = { name: 'New Board' };
           } else if (nodeType === 'media') {
@@ -470,10 +512,18 @@ export function Canvas() {
              data = { title: 'New Document', content: '' };
           } else if (nodeType === 'sketch') {
              data = { sketch: '' };
+          } else if (nodeType === 'map') {
+             data = { url: '', mapData: null };
+          } else if (nodeType === 'audio') {
+             data = { url: '', audioData: null };
+          } else if (nodeType === 'video') {
+             data = { url: '', videoData: null };
+          } else if (nodeType === 'color') {
+             data = { colorData: { hex: '#EC1414', name: 'Crimson Red' } };
           }
 
-          const defaultWidth = nodeType === 'table' ? (34 + (4 * 100)) : nodeType === 'task' ? 280 : nodeType === 'document' ? 160 : nodeType === 'sketch' ? 240 : undefined;
-          const defaultHeight = nodeType === 'table' ? (30 + (6 * 34)) : nodeType === 'task' ? 100 : nodeType === 'document' ? 180 : nodeType === 'sketch' ? 180 : undefined;
+          const defaultWidth = nodeType === 'table' ? (34 + (4 * 100)) : nodeType === 'task' ? 280 : nodeType === 'document' ? 120 : nodeType === 'sketch' ? 240 : nodeType === 'map' ? 300 : nodeType === 'audio' ? 450 : nodeType === 'video' ? 300 : nodeType === 'color' ? 200 : undefined;
+          const defaultHeight = nodeType === 'table' ? (30 + (6 * 34)) : nodeType === 'task' ? 100 : nodeType === 'document' ? 140 : nodeType === 'sketch' ? 180 : nodeType === 'map' ? 100 : nodeType === 'audio' ? 80 : nodeType === 'video' ? 100 : nodeType === 'color' ? 200 : undefined;
 
           useCanvasStore.getState().addNode(
             nodeType as any,
@@ -525,13 +575,21 @@ export function Canvas() {
         }
       }}
     >
+      <GridPattern style={{ backgroundPosition: `${x % 40}px ${y % 40}px` }} />
       <CanvasViewport ref={viewportRef}>
-        <GridPattern />
+        {/* Render sections first (background) - Sorted by Area (Largest first -> Bottom) */}
+        {currentNodes
+          .filter(n => n.type === 'section')
+          .sort((a, b) => (b.width * b.height) - (a.width * a.height))
+          .map((node) => renderNode(node, handleEnterBoard))}
+          
         <ConnectionLayer />
-        {/* Render sections first (background) */}
-        {currentNodes.filter(n => n.type === 'section').map((node) => renderNode(node, handleEnterBoard))}
+        
         {/* Render other nodes on top */}
         {currentNodes.filter(n => n.type !== 'section').map((node) => renderNode(node, handleEnterBoard))}
+        
+        {/* Floating Toolbars Overlay */}
+        <NodeToolbarLayer />
       </CanvasViewport>
 
       <Breadcrumbs onNavigate={handleBreadcrumbNavigate} />

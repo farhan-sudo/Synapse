@@ -12,60 +12,42 @@ const DocumentCard = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 16px;
-  gap: 12px;
+  padding: 0;
+  gap: 4px;
   user-select: none;
 `;
 
 const IconWrapper = styled.div`
-  width: 80px;
-  height: 100px;
-  background: linear-gradient(135deg, rgba(60, 60, 75, 0.9) 0%, rgba(45, 45, 60, 0.9) 100%);
-  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease;
   
   &:hover {
-    background: linear-gradient(135deg, rgba(70, 70, 90, 0.95) 0%, rgba(55, 55, 75, 0.95) 100%);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-  }
-  
-  /* Folded corner effect */
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 16px;
-    height: 16px;
-    background: linear-gradient(135deg, transparent 50%, rgba(80, 80, 100, 0.9) 50%);
-    border-radius: 0 4px 0 0;
+    transform: scale(1.05);
   }
   
   svg {
-    width: 32px;
-    height: 32px;
-    color: rgba(160, 160, 180, 0.8);
+    width: 81px;
+    height: 81px;
+    color: #6366f1;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.15));
   }
 `;
 
 const DocumentTitle = styled.div`
   font-size: 13px;
   font-weight: 500;
-  color: rgba(220, 220, 230, 0.95);
+  color: #333333;
   text-align: center;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: text;
-  padding: 2px 4px;
-  border-radius: 4px;
+  padding: 0 2px;
+  border-radius: 0;
   
   &:hover {
     background: rgba(255, 255, 255, 0.05);
@@ -75,12 +57,12 @@ const DocumentTitle = styled.div`
 const TitleInput = styled.input`
   font-size: 13px;
   font-weight: 500;
-  color: rgba(220, 220, 230, 0.95);
+  color: #333333;
   text-align: center;
   max-width: 100%;
   background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.5);
-  border-radius: 4px;
+  border: none;
+  border-radius: 0;
   padding: 2px 4px;
   outline: none;
   
@@ -91,7 +73,7 @@ const TitleInput = styled.input`
 
 const WordCount = styled.div`
   font-size: 11px;
-  color: rgba(140, 140, 160, 0.6);
+  color: #333333;
 `;
 
 interface DocumentNodeProps {
@@ -99,7 +81,7 @@ interface DocumentNodeProps {
 }
 
 export function DocumentNode({ node }: DocumentNodeProps) {
-  const { updateNode } = useCanvasStore();
+  const { updateNode, resizeNode } = useCanvasStore();
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -108,8 +90,16 @@ export function DocumentNode({ node }: DocumentNodeProps) {
   const title = (node.data.title as string) || 'New Document';
   const content = (node.data.content as string) || '';
   
+  // Auto-resize legacy nodes to match new compact size
+  useEffect(() => {
+    if (node.width === 160 && node.height === 180) {
+      resizeNode(node.id, 120, 140);
+    }
+  }, [node.width, node.height, node.id, resizeNode]);
+  
   const wordCount = useMemo(() => {
-    const text = content.trim();
+    // Strip HTML tags before counting
+    const text = content.replace(/<[^>]*>/g, ' ').trim();
     if (!text) return 0;
     return text.split(/\s+/).filter(Boolean).length;
   }, [content]);

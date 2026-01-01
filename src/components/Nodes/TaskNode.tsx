@@ -25,7 +25,7 @@ const TaskItemRow = styled.div<{ $isCompleted: boolean }>`
   align-items: center;
   gap: 10px;
   padding: 8px 4px;
-  border-radius: 6px;
+  border-radius: 0;
   transition: all 0.15s ease;
   filter: ${props => props.$isCompleted ? 'grayscale(0.5)' : 'none'};
   opacity: ${props => props.$isCompleted ? 0.6 : 1};
@@ -39,8 +39,8 @@ const Checkbox = styled.div<{ $checked: boolean }>`
   width: 18px;
   height: 18px;
   min-width: 18px;
-  border: 2px solid ${props => props.$checked ? '#6366f1' : 'rgba(120, 120, 140, 0.5)'};
-  border-radius: 4px;
+  border: 4px solid ${props => props.$checked ? '#6366f1' : 'rgba(120, 120, 140, 0.5)'};
+  border-radius: 0;
   background: ${props => props.$checked ? '#6366f1' : 'transparent'};
   display: flex;
   align-items: center;
@@ -63,11 +63,14 @@ const Checkbox = styled.div<{ $checked: boolean }>`
   }
 `;
 
-const TaskText = styled.div<{ $isCompleted: boolean }>`
+const TaskText = styled.div<{ $isCompleted: boolean; $isPlaceholder?: boolean }>`
   flex: 1;
   font-size: 13px;
-  color: ${props => props.$isCompleted ? 'rgba(180, 180, 190, 0.5)' : 'rgba(220, 220, 230, 0.95)'};
+  color: ${props => props.$isPlaceholder 
+    ? 'rgba(51, 51, 51, 0.4)' 
+    : (props.$isCompleted ? 'rgba(51, 51, 51, 0.5)' : '#333333')};
   text-decoration: ${props => props.$isCompleted ? 'line-through' : 'none'};
+  font-style: ${props => props.$isPlaceholder ? 'italic' : 'normal'};
   line-height: 1.4;
   cursor: text;
 `;
@@ -75,7 +78,7 @@ const TaskText = styled.div<{ $isCompleted: boolean }>`
 const TaskInput = styled.input`
   flex: 1;
   font-size: 13px;
-  color: rgba(220, 220, 230, 0.95);
+  color: #333333;
   background: transparent;
   border: none;
   outline: none;
@@ -83,7 +86,8 @@ const TaskInput = styled.input`
   padding: 0;
   
   &::placeholder {
-    color: rgba(140, 140, 160, 0.5);
+    color: rgba(51, 51, 51, 0.4);
+    font-style: italic;
   }
 `;
 
@@ -92,15 +96,15 @@ const AddTaskButton = styled.div`
   align-items: center;
   gap: 8px;
   padding: 8px 4px;
-  color: rgba(140, 140, 160, 0.6);
+  color: #333333;
   font-size: 13px;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 4px;
   transition: all 0.15s ease;
   
   &:hover {
-    color: rgba(200, 200, 210, 0.9);
-    background: rgba(255, 255, 255, 0.03);
+    color: #000;
+    background: rgba(0, 0, 0, 0.05);
   }
   
   svg {
@@ -118,8 +122,8 @@ const generateId = () => `task_${Date.now()}_${Math.random().toString(36).substr
 export function TaskNode({ node }: TaskNodeProps) {
   const { updateNode, resizeNode } = useCanvasStore();
   
-  // Get items from node data, or initialize with one empty item
-  const items: TaskItem[] = node.data.items || [{ id: generateId(), text: '', completed: false }];
+  // Get items from node data
+  const items: TaskItem[] = node.data.items || [];
   
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
@@ -133,7 +137,7 @@ export function TaskNode({ node }: TaskNodeProps) {
     });
     
     // Auto-resize based on item count
-    const newHeight = Math.max(60, 16 + (newItems.length * 38) + 40); // padding + items + add button
+    const newHeight = Math.max(60, 16 + (newItems.length * 38) + 40); 
     if (Math.abs(node.height - newHeight) > 10) {
       resizeNode(node.id, node.width, newHeight);
     }
@@ -148,7 +152,8 @@ export function TaskNode({ node }: TaskNodeProps) {
 
   const handleTextDoubleClick = useCallback((item: TaskItem) => {
     setEditingId(item.id);
-    setEditText(item.text);
+    // If text is the default "New task", clear it for editing so placeholder shows
+    setEditText(item.text === 'New task' ? '' : item.text);
     setTimeout(() => inputRefs.current[item.id]?.focus(), 0);
   }, []);
 
@@ -157,8 +162,11 @@ export function TaskNode({ node }: TaskNodeProps) {
   }, []);
 
   const saveEdit = useCallback((itemId: string) => {
+    // Keep empty text (don't trim to empty string if we want to save whitespace? No, trim is good)
+    // But do NOT delete item
+    const trimmed = editText.trim();
     const newItems = items.map(item => 
-      item.id === itemId ? { ...item, text: editText.trim() || 'New task' } : item
+      item.id === itemId ? { ...item, text: trimmed } : item
     );
     updateItems(newItems);
     setEditingId(null);
@@ -172,14 +180,14 @@ export function TaskNode({ node }: TaskNodeProps) {
     if (e.key === 'Enter') {
       e.preventDefault();
       
-      // Save current text and add new task in one update
-      const currentText = editText.trim() || 'New task';
+      const currentText = editText.trim();
+      
+      // Save current (even if empty) and add new
       const currentIndex = items.findIndex(item => item.id === itemId);
       const newItem: TaskItem = { id: generateId(), text: '', completed: false };
       
-      // Update current item's text AND add new item in one operation
-      const newItems = items.map((item, idx) => 
-        item.id === itemId ? { ...item, text: currentText } : item
+      const newItems = items.map(item => 
+         item.id === itemId ? { ...item, text: currentText } : item
       );
       newItems.splice(currentIndex + 1, 0, newItem);
       
@@ -195,14 +203,13 @@ export function TaskNode({ node }: TaskNodeProps) {
     } else if (e.key === 'Escape') {
       setEditingId(null);
       setEditText('');
-    } else if (e.key === 'Backspace' && editText === '' && items.length > 1) {
+    } else if (e.key === 'Backspace' && editText === '') {
       e.preventDefault();
       // Remove current item if empty and backspace pressed
       const currentIndex = items.findIndex(item => item.id === itemId);
       const newItems = items.filter(item => item.id !== itemId);
       updateItems(newItems);
       
-      // Focus previous item
       if (currentIndex > 0) {
         const prevItem = newItems[currentIndex - 1];
         setTimeout(() => {
@@ -213,7 +220,7 @@ export function TaskNode({ node }: TaskNodeProps) {
       }
       setEditingId(null);
     }
-  }, [items, editText, updateItems]);
+  }, [items, editText, updateItems, saveEdit]);
 
   const handleAddTask = useCallback(() => {
     const newItem: TaskItem = { id: generateId(), text: '', completed: false };
@@ -231,7 +238,7 @@ export function TaskNode({ node }: TaskNodeProps) {
   // Initialize with one empty item if empty
   useEffect(() => {
     if (!node.data.items || node.data.items.length === 0) {
-      updateItems([{ id: generateId(), text: 'Add a task...', completed: false }]);
+      updateItems([{ id: generateId(), text: '', completed: false }]);
     }
   }, []);
 
@@ -257,19 +264,20 @@ export function TaskNode({ node }: TaskNodeProps) {
                 onChange={handleInputChange}
                 onBlur={() => handleInputBlur(item.id)}
                 onKeyDown={(e) => handleInputKeyDown(e, item.id)}
-                placeholder="New task..."
+                placeholder="New task"
                 onClick={(e) => e.stopPropagation()}
                 autoFocus
               />
             ) : (
               <TaskText 
                 $isCompleted={item.completed}
+                $isPlaceholder={!item.text || item.text === 'New task'}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
                   handleTextDoubleClick(item);
                 }}
               >
-                {item.text || 'New task...'}
+                {(!item.text || item.text === 'New task') ? 'New task' : item.text}
               </TaskText>
             )}
           </TaskItemRow>
